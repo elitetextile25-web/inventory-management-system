@@ -438,10 +438,15 @@ export function ConfigurationClient() {
   };
 
   // DELETE GEO ITEM
+  const geoTypePath = (type: "country" | "division" | "district" | "area") => {
+    const map: Record<string, string> = { country: "countries", division: "divisions", district: "districts", area: "areas" };
+    return map[type];
+  };
+
   const handleDeleteGeo = async (type: "country" | "division" | "district" | "area", id: string, name: string) => {
     if (!confirm(`Delete ${type} "${name}"? This cannot be undone.`)) return;
     try {
-      const res = await fetch(`/api/configuration/geo/${type}s?id=${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/configuration/geo/${geoTypePath(type)}?id=${id}`, { method: "DELETE" });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || `Failed to delete ${type}`);
       toast.success(`${type.charAt(0).toUpperCase() + type.slice(1)} deleted`);

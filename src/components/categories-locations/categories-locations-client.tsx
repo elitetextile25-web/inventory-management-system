@@ -498,11 +498,21 @@ export function CategoriesLocationsClient({
   // ==========================================
   // GEO ACTIONS
   // ==========================================
+  const geoTypePath = (type: "country" | "division" | "district" | "area") => {
+    const map: Record<string, string> = {
+      country: "countries",
+      division: "divisions",
+      district: "districts",
+      area: "areas",
+    };
+    return map[type];
+  };
+
   const handleSaveGeo = async (type: "country" | "division" | "district" | "area", e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     try {
-      const url = `/api/configuration/geo/${type}s`;
+      const url = `/api/configuration/geo/${geoTypePath(type)}`;
       let payload: any = {};
 
       if (type === "country") payload = { ...geoCountryForm };
@@ -570,7 +580,7 @@ export function CategoriesLocationsClient({
         toast.success(`Shop "${deleteTarget.name}" deleted successfully`);
         setShops((prev) => prev.filter((s) => s.id !== deleteTarget.id));
       } else {
-        const res = await fetch(`/api/configuration/geo/${deleteTarget.type}s?id=${deleteTarget.id}`, { method: "DELETE" });
+        const res = await fetch(`/api/configuration/geo/${geoTypePath(deleteTarget.type)}?id=${deleteTarget.id}`, { method: "DELETE" });
         const data = await res.json();
         if (!res.ok) {
           toast.error(data.error || `Failed to delete ${deleteTarget.type}`);
