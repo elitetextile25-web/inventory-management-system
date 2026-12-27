@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { NewPurchaseClient } from "@/components/purchases/new-purchase-client";
 import { serializeData } from "@/lib/utils";
+import { getDefaultRmbToBdtRate } from "@/lib/currency";
 
 export const metadata = {
   title: "New Purchase Order — FabricPro",
@@ -18,7 +19,7 @@ export default async function NewPurchasePage({
   const storeId = (session?.user as any)?.storeId;
   const sp = searchParams ? await searchParams : {};
 
-  const [products, suppliers, purchaseSources, storageLocations, orderCount] = await Promise.all([
+  const [products, suppliers, purchaseSources, storageLocations, orderCount, defaultRmbRate] = await Promise.all([
     prisma.product.findMany({
       where: { organizationId, status: "ACTIVE" },
       include: {
@@ -29,7 +30,7 @@ export default async function NewPurchasePage({
     }),
     prisma.supplier.findMany({
       where: { organizationId, isActive: true },
-      select: { id: true, name: true, company: true, phone: true },
+      select: { id: true, name: true, company: true, phone: true, currency: true, country: true },
       orderBy: { name: "asc" },
     }),
     prisma.purchaseSource.findMany({
@@ -45,6 +46,7 @@ export default async function NewPurchasePage({
     prisma.purchaseOrder.count({
       where: { storeId },
     }),
+    getDefaultRmbToBdtRate(organizationId),
   ]);
 
   const year = new Date().getFullYear();
@@ -58,6 +60,7 @@ export default async function NewPurchasePage({
       purchaseSources={serializeData(purchaseSources) as any}
       storageLocations={serializeData(storageLocations) as any}
       defaultOrderNumber={defaultOrderNumber}
+      defaultRmbRate={defaultRmbRate}
       initialSourceId={sp?.sourceId}
       initialLocationId={sp?.locationId}
     />

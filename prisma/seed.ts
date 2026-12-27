@@ -509,6 +509,145 @@ async function main() {
     },
   });
 
+  // 16. Seed RBAC Permissions, Staff & Accountant Roles, RMB Exchange Rate, Account Heads & China Supplier (Demo)
+  const modules = [
+    "dashboard", "customers", "suppliers", "products", "shipments", "shipment_costing",
+    "inventory", "batches", "purchases", "goods_receipts", "sales", "memos",
+    "accounts", "dues", "reconciliation", "expenses", "profit_loss", "capital",
+    "employees", "reports", "users", "approvals", "settings",
+  ];
+  const actions = ["view", "create", "edit", "approve", "reject", "export", "reverse", "manage_permissions"];
+  const permCodes: { code: string; module: string; description: string }[] = [];
+  for (const m of modules) {
+    for (const a of actions) {
+      permCodes.push({ code: `${m}.${a}`, module: m, description: `Allow ${a} on ${m}` });
+    }
+  }
+  await prisma.permission.createMany({ data: permCodes, skipDuplicates: true });
+  const allPerms = await prisma.permission.findMany();
+
+  const accountantRole = await prisma.role.upsert({
+    where: { organizationId_name: { organizationId: org.id, name: "Accountant" } },
+    update: {},
+    create: {
+      organizationId: org.id,
+      name: "Accountant",
+      description: "Manage accounts, supplier/customer dues, expenses, payroll, and ledgers",
+      isSystem: true,
+    },
+  });
+
+  const staffRole = await prisma.role.upsert({
+    where: { organizationId_name: { organizationId: org.id, name: "Staff" } },
+    update: {},
+    create: {
+      organizationId: org.id,
+      name: "Staff",
+      description: "Least-privilege staff role (no landed-cost, profit, capital, or permission admin access)",
+      isSystem: true,
+    },
+  });
+
+  const staffAllowed = new Set([
+    "dashboard.view", "customers.view", "customers.create", "products.view",
+    "shipments.view", "inventory.view", "goods_receipts.view", "goods_receipts.create",
+    "sales.view", "sales.create", "memos.view", "memos.create", "reconciliation.view", "reconciliation.create",
+  ]);
+  for (const p of allPerms) {
+    if (staffAllowed.has(p.code)) {
+      await prisma.rolePermission.upsert({
+        where: { roleId_permissionId: { roleId: staffRole.id, permissionId: p.id } },
+        update: {},
+        create: { roleId: staffRole.id, permissionId: p.id },
+      });
+    }
+    if (["accounts", "dues", "expenses", "employees", "reports", "customers", "suppliers", "profit_loss"].includes(p.module)) {
+      await prisma.rolePermission.upsert({
+        where: { roleId_permissionId: { roleId: accountantRole.id, permissionId: p.id } },
+        update: {},
+        create: { roleId: accountantRole.id, permissionId: p.id },
+      });
+    }
+  }
+
+  // Demo Staff user (least privilege)
+  const staffHash = await bcrypt.hash("Staff123!", 10);
+  const staffUser = await prisma.user.upsert({
+    where: { organizationId_email: { organizationId: org.id, email: "staff@inventory.com" } },
+    update: {},
+    create: {
+      organizationId: org.id,
+      name: "Demo Staff Member",
+      email: "staff@inventory.com",
+      passwordHash: staffHash,
+      isActive: true,
+    },
+  });
+  await prisma.userRole.upsert({
+    where: { userId_roleId: { userId: staffUser.id, roleId: staffRole.id } },
+    update: {},
+    create: { userId: staffUser.id, roleId: staffRole.id },
+  });
+  await prisma.userStore.upsert({
+    where: { userId_storeId: { userId: staffUser.id, storeId: store.id } },
+    update: {},
+    create: { userId: staffUser.id, storeId: store.id },
+  });
+
+  // Default RMB -> BDT Exchange Rate
+  const existingRate = await prisma.exchangeRate.findFirst({
+    where: { organizationId: org.id, isDefault: true },
+  });
+  if (!existingRate) {
+    await prisma.exchangeRate.create({
+      data: {
+        organizationId: org.id,
+        fromCurrency: "RMB",
+        toCurrency: "BDT",
+        rate: 17.0,
+        isDefault: true,
+        notes: "Demo default RMB to BDT rate",
+        createdBy: adminUser.id,
+      },
+    });
+  }
+
+  // Default Account Heads
+  const headDefs: { code: string; name: string; type: "INCOME" | "EXPENSE" | "ASSET" | "LIABILITY" | "EQUITY" }[] = [
+    { code: "1001", name: "Cash in Hand", type: "ASSET" },
+    { code: "1002", name: "Bank Account (BDT)", type: "ASSET" },
+    { code: "3001", name: "Owner Capital", type: "EQUITY" },
+    { code: "4001", name: "Product Sales Revenue", type: "INCOME" },
+    { code: "5001", name: "Cost of Goods Sold (COGS)", type: "EXPENSE" },
+    { code: "5002", name: "Office Operating Expenses", type: "EXPENSE" },
+  ];
+  for (const h of headDefs) {
+    await prisma.accountHead.upsert({
+      where: { organizationId_name: { organizationId: org.id, name: h.name } },
+      update: {},
+      create: { organizationId: org.id, code: h.code, name: h.name, type: h.type, isSystem: true },
+    });
+  }
+
+  // Demo China Supplier (RMB)
+  const existingChinaSup = await prisma.supplier.findFirst({
+    where: { organizationId: org.id, name: "Guangzhou Zhongda Trading Co. (Demo)" },
+  });
+  if (!existingChinaSup) {
+    await prisma.supplier.create({
+      data: {
+        organizationId: org.id,
+        name: "Guangzhou Zhongda Trading Co. (Demo)",
+        company: "Zhongda Import-Export Ltd.",
+        country: "China",
+        currency: "RMB",
+        phone: "+86 20 8888 0000",
+        address: "Haizhu District, Guangzhou, China",
+        notes: "Demo China supplier billed in RMB",
+      },
+    });
+  }
+
   console.log("✅ Seeding completed successfully!");
 }
 

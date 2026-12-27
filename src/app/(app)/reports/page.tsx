@@ -17,8 +17,12 @@ const REPORTS = [
   { name: "Cash Register", href: "/reports/cash", description: "Cash account transactions", icon: "💰" },
   { name: "Tax Summary", href: "/reports/tax", description: "Tax collected and paid", icon: "🧾" },
   { name: "Product Sales", href: "/reports/product-sales", description: "Top selling products", icon: "🏆" },
+  { name: "Ledgers & Top Reports", href: "/reports/ledgers", description: "Client, Supplier/China, Employee top ledgers & Statements", icon: "📒" },
+  { name: "Supplier & Customer Dues", href: "/dues", description: "Market Due aging & China RMB Payable Ledger", icon: "💸" },
+  { name: "Daily Stock Reconciliation", href: "/reconciliations", description: "Physical count vs software stock reconciliation", icon: "📋" },
+  { name: "Import Shipments & Costing", href: "/shipments", description: "Sea & Air shipments, landed costs & in-transit tracking", icon: "🚢" },
+  { name: "Batch / Lot Stock Report", href: "/batches", description: "Lot-wise stock, landed cost & FIFO remaining qty", icon: "📦" },
   { name: "Storage Locations & Stock", href: "/store-management/storage-locations", description: "Warehouse balances, showroom stock & capacity", icon: "🏢" },
-  { name: "Purchase Sources & Origins", href: "/store-management/purchase-sources", description: "Sourcing volumes by country, factory & market", icon: "📍" },
   { name: "Inter-Warehouse Transfers", href: "/store-management/transfers", description: "Stock transfers between storage locations", icon: "🔄" },
   { name: "Audit Log", href: "/audit", description: "Full audit trail of all actions", icon: "🔍" },
 ];

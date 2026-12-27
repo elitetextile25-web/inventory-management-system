@@ -1,14 +1,12 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { requirePermission } from "@/lib/rbac";
 
 export async function GET(req: Request) {
   try {
-    const session = await auth();
-    const organizationId = (session?.user as any)?.organizationId;
-    if (!organizationId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const authRes = await requirePermission("inventory", "view");
+    if (!authRes.ok) return authRes.response;
+    const organizationId = authRes.ctx.organizationId;
 
     const { searchParams } = new URL(req.url);
     const search = searchParams.get("search");
@@ -66,13 +64,10 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const session = await auth();
-    const organizationId = (session?.user as any)?.organizationId;
-    const userId = session?.user?.id;
-
-    if (!organizationId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const authRes = await requirePermission("inventory", "edit");
+    if (!authRes.ok) return authRes.response;
+    const organizationId = authRes.ctx.organizationId;
+    const userId = authRes.ctx.userId;
 
     const body = await req.json();
     const { storeId, storageLocationId, reason, notes, items, status = "APPROVED" } = body;

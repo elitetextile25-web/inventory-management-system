@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { requirePermission } from "@/lib/rbac";
 import { z } from "zod";
 import { getProductCodePrefix, generateUniqueProductCode } from "@/lib/product-code";
 
@@ -67,11 +67,9 @@ const ProductCreateSchema = z.object({
 
 export async function GET(req: Request) {
   try {
-    const session = await auth();
-    const organizationId = (session?.user as any)?.organizationId;
-    if (!organizationId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const authRes = await requirePermission("products", "view");
+    if (!authRes.ok) return authRes.response;
+    const organizationId = authRes.ctx.organizationId;
 
     const { searchParams } = new URL(req.url);
     const search = searchParams.get("search")?.trim() || "";
@@ -163,21 +161,18 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const session = await auth();
-    const organizationId = (session?.user as any)?.organizationId;
-    let storeId = (session?.user as any)?.storeId;
-    const userId = session?.user?.id;
-
-    if (!organizationId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const authRes = await requirePermission("products", "create");
+    if (!authRes.ok) return authRes.response;
+    const organizationId = authRes.ctx.organizationId;
+    let storeId = authRes.ctx.storeId;
+    const userId = authRes.ctx.userId;
 
     if (!storeId) {
       const defaultStore = await prisma.store.findFirst({
         where: { organizationId, isActive: true },
         select: { id: true },
       });
-      storeId = defaultStore?.id;
+      storeId = defaultStore?.id || "";
     }
 
     const body = await req.json();
@@ -350,6 +345,18 @@ export async function POST(req: Request) {
           },
         });
       }
+
+      // 6b. Record Initial Product Price History
+      await tx.productPriceHistory.create({
+        data: {
+          productId: newProduct.id,
+          purchaseCost: data.purchaseCost,
+          sellingPrice: finalSellingPrice,
+          currency: "BDT",
+          reason: "Initial product creation",
+          changedBy: userId || null,
+        },
+      });
 
       // 7. Initial Opening Stock
       if (data.initialStock > 0 && storeId) {

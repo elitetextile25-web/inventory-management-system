@@ -8,7 +8,8 @@
     "build": "prisma generate && next build",
     "postinstall": "prisma generate",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "npx tsx tests/business-ledger.test.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.3",

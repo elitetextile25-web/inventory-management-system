@@ -62,6 +62,14 @@ export async function GET(
           take: 20,
           orderBy: { createdAt: "desc" },
         },
+        priceHistory: {
+          take: 25,
+          orderBy: { createdAt: "desc" },
+        },
+        inventoryBatches: {
+          orderBy: { receivedDate: "desc" },
+          take: 20,
+        },
         purchaseItems: {
           take: 10,
           include: {
@@ -289,6 +297,22 @@ export async function PATCH(
             },
           });
         }
+      }
+
+      // Record Product Price History if master purchaseCost or sellingPrice changed
+      const prevPurchase = Number(existing.purchaseCost);
+      const prevSelling = Number(existing.finalSellingPrice ?? existing.sellingPrice);
+      if (prevPurchase !== purchaseCost || prevSelling !== finalSellingPrice) {
+        await tx.productPriceHistory.create({
+          data: {
+            productId: id,
+            purchaseCost,
+            sellingPrice: finalSellingPrice,
+            currency: "BDT",
+            reason: body.priceChangeReason?.trim() || "Master price updated",
+            changedBy: userId || null,
+          },
+        });
       }
 
       // Audit Log

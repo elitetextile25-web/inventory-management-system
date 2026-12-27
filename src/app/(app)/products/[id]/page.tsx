@@ -89,6 +89,15 @@ export default async function ProductDetailPage({
         take: 15,
         orderBy: { createdAt: "desc" },
       },
+      priceHistory: {
+        take: 15,
+        orderBy: { createdAt: "desc" },
+      },
+      inventoryBatches: {
+        where: { qtyRemaining: { gt: 0 } },
+        orderBy: { receivedDate: "asc" },
+        include: { supplier: { select: { name: true } }, shipment: { select: { shipmentNumber: true } } },
+      },
       purchaseItems: {
         take: 10,
         include: {
@@ -530,6 +539,97 @@ export default async function ProductDetailPage({
             </CardContent>
           </Card>
         </div>
+      </div>
+
+      {/* Price History & Active Batch/Lot Costs */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-primary" /> Product Price History
+            </CardTitle>
+            <CardDescription>
+              Historical master purchase &amp; selling prices (does not alter past batch landed costs).
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b border-border bg-muted/40 font-semibold text-muted-foreground uppercase text-left">
+                    <th className="px-4 py-2">Date</th>
+                    <th className="px-4 py-2 text-right">Purchase Cost</th>
+                    <th className="px-4 py-2 text-right">Selling Price</th>
+                    <th className="px-4 py-2">Reason</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {product.priceHistory.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="text-center py-6 text-muted-foreground">
+                        No price changes recorded yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    product.priceHistory.map((ph) => (
+                      <tr key={ph.id} className="hover:bg-muted/15">
+                        <td className="px-4 py-2 text-muted-foreground">{formatDate(ph.createdAt)}</td>
+                        <td className="px-4 py-2 text-right font-mono">{formatCurrency(Number(ph.purchaseCost))}</td>
+                        <td className="px-4 py-2 text-right font-mono font-semibold">{formatCurrency(Number(ph.sellingPrice))}</td>
+                        <td className="px-4 py-2 text-muted-foreground">{ph.reason || "—"}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base flex items-center gap-2">
+              <Layers className="w-4 h-4 text-purple-500" /> Active Inventory Batches / Lots (FIFO)
+            </CardTitle>
+            <CardDescription>
+              Batch-level landed costs preserved independently from current master pricing.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b border-border bg-muted/40 font-semibold text-muted-foreground uppercase text-left">
+                    <th className="px-4 py-2">Batch #</th>
+                    <th className="px-4 py-2">Shipment / Supplier</th>
+                    <th className="px-4 py-2 text-right">Remaining</th>
+                    <th className="px-4 py-2 text-right">Landed Cost</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {product.inventoryBatches.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="text-center py-6 text-muted-foreground">
+                        No batch lots received yet. Receive a purchase/shipment to create batches.
+                      </td>
+                    </tr>
+                  ) : (
+                    product.inventoryBatches.map((b) => (
+                      <tr key={b.id} className="hover:bg-muted/15">
+                        <td className="px-4 py-2 font-mono font-semibold">{b.batchNumber}</td>
+                        <td className="px-4 py-2 text-muted-foreground">
+                          {b.shipment?.shipmentNumber || "Local"} {b.supplier ? `· ${b.supplier.name}` : ""}
+                        </td>
+                        <td className="px-4 py-2 text-right font-mono">{formatNumber(Number(b.qtyRemaining), 2)}</td>
+                        <td className="px-4 py-2 text-right font-mono font-bold">{formatCurrency(Number(b.landedUnitCost))}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Historical Stock Movements & Transaction Logs */}

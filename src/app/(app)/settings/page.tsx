@@ -1,18 +1,20 @@
 import Link from "next/link";
 
-export const metadata = { title: "Settings — FabricPro" };
+export const metadata = { title: "Settings & Configuration — Business Ledger" };
 
 export default function SettingsPage() {
   const sections = [
-    { label: "Territory & Category Configuration", description: "Country, Division, District, Area hierarchy & Product Categories", href: "/configuration" },
+    { label: "RMB / BDT Exchange Rates & Accounting Rules", description: "Default exchange rate, FIFO/LIFO batch policy, negative stock & GRN approval rules, Asia/Dhaka timezone", href: "/settings/exchange-rates" },
+    { label: "Users, Roles & Permissions", description: "Manage users, roles and module-level server permissions", href: "/settings/users" },
+    { label: "Approvals & Rejected Vouchers", description: "Review pending Goods Receipts, Stock Reconciliations & Audit Log", href: "/approvals" },
+    { label: "Company Setup & Territories", description: "Company profile and geographic hierarchy (Country -> Division -> District -> Area)", href: "/configuration" },
     { label: "Organization", description: "Business name, address, contact info", href: "/settings/organization" },
     { label: "Store", description: "Store settings, timezone, currency", href: "/settings/store" },
-    { label: "Users & Roles", description: "Manage users, roles and permissions", href: "/settings/users" },
-    { label: "Payment Methods", description: "Configure cash, bank, mobile banking", href: "/settings/payment-methods" },
+    { label: "Payment Methods & Accounts", description: "Configure cash, bank, mobile banking accounts", href: "/settings/payment-methods" },
     { label: "Tax Settings", description: "VAT/tax rates and configuration", href: "/settings/tax" },
-    { label: "Expense Categories", description: "Manage expense category list", href: "/settings/expense-categories" },
+    { label: "Expense Categories", description: "Manage expense category list (Rent, Salary, Utilities, etc.)", href: "/settings/expense-categories" },
     { label: "Barcode Settings", description: "Label format, barcode type", href: "/settings/barcodes" },
-    { label: "Document Sequences", description: "Invoice, PO number prefixes", href: "/settings/sequences" },
+    { label: "Document Sequences", description: "Invoice, PO, GRN, Memo number prefixes", href: "/settings/sequences" },
     { label: "Backup & Recovery", description: "Automated backups and restore", href: "/settings/backup" },
     { label: "Audit Log Settings", description: "Log retention and access control", href: "/settings/audit" },
   ];
@@ -20,8 +22,8 @@ export default function SettingsPage() {
   return (
     <div className="space-y-5 max-w-2xl">
       <div>
-        <h1 className="text-2xl font-bold">Settings</h1>
-        <p className="text-sm text-muted-foreground">Manage your organization and store configuration</p>
+        <h1 className="text-2xl font-bold">Settings &amp; Configuration</h1>
+        <p className="text-sm text-muted-foreground">Manage organization, RMB/BDT rates, permissions, and approval rules</p>
       </div>
       <div className="space-y-2">
         {sections.map((s) => (
@@ -41,4 +43,3 @@ export default function SettingsPage() {
     </div>
   );
 }
-

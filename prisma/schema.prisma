@@ -25,6 +25,13 @@ model Organization {
   currency  String   @default("BDT")
   timezone  String   @default("Asia/Dhaka")
   locale    String   @default("en-BD")
+  defaultExchangeRate Decimal @default(17.0000) @db.Decimal(15, 6)
+  allowNegativeStock Boolean @default(false)
+  requireGrnApproval Boolean @default(true)
+  requireAdjustmentApproval Boolean @default(true)
+  requirePaymentApproval Boolean @default(false)
+  defaultCostAllocationBasis String @default("VALUE")
+  defaultBatchPolicy String @default("FIFO")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -46,6 +53,17 @@ model Organization {
   storageLocations StorageLocation[]
   stockTransfers   StockTransfer[]
   colors           Color[]
+  exchangeRates    ExchangeRate[]
+  accountHeads     AccountHead[]
+  shipments        Shipment[]
+  inventoryBatches InventoryBatch[]
+  memos            Memo[]
+  employees        Employee[]
+  capitalTransactions CapitalTransaction[]
+  fundTransfers    FundTransfer[]
+  loans            Loan[]
+  stockReconciliations StockReconciliation[]
+  approvalRequests ApprovalRequest[]
 
   @@map("organizations")
 }
@@ -269,13 +287,18 @@ model Product {
   images            ProductImage[]
   colors            ProductColorMap[]
   barcodes          ProductBarcode[]
+  priceHistory      ProductPriceHistory[]
   inventoryBalances InventoryBalance[]
+  inventoryBatches  InventoryBatch[]
   stockMovements    StockMovement[]
   purchaseItems     PurchaseItem[]
+  shipmentItems     ShipmentItem[]
   saleItems         SaleItem[]
+  memoItems         MemoItem[]
   supplierProducts  SupplierProduct[]
   stockAdjustmentItems StockAdjustmentItem[]
   stockCountItems   StockCountItem[]
+  reconciliationItems StockReconciliationItem[]
   storageBalances   StorageInventoryBalance[]
   storageMovements  StorageStockMovement[]
   stockTransferItems StockTransferItem[]
@@ -329,6 +352,8 @@ model StockMovement {
   store         Store             @relation(fields: [storeId], references: [id])
   productId     String
   product       Product           @relation(fields: [productId], references: [id])
+  batchId       String?
+  batch         InventoryBatch?   @relation(fields: [batchId], references: [id])
   type          StockMovementType
   quantity      Decimal           @db.Decimal(15, 4)
   unitCost      Decimal           @default(0) @db.Decimal(15, 4)
@@ -340,6 +365,7 @@ model StockMovement {
 
   @@index([storeId, productId, createdAt])
   @@index([referenceType, referenceId])
+  @@index([batchId])
   @@map("stock_movements")
 }
 
@@ -438,16 +464,21 @@ model Supplier {
   phone          String?
   email          String?
   address        String?
+  country        String?      @default("Bangladesh")
+  currency       String       @default("BDT")
   taxNumber      String?
   paymentTerms   Int          @default(0)
   creditLimit    Decimal      @default(0) @db.Decimal(15, 2)
   openingBalance Decimal      @default(0) @db.Decimal(15, 2)
   notes          String?
   isActive       Boolean      @default(true)
+  isArchived     Boolean      @default(false)
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
   purchaseOrders       PurchaseOrder[]
+  shipments            Shipment[]
+  inventoryBatches     InventoryBatch[]
   supplierProducts     SupplierProduct[]
   supplierTransactions SupplierTransaction[]
   payments             Payment[]
@@ -512,15 +543,18 @@ model ProductColorMap {
 }
 
 model SupplierTransaction {
-  id          String              @id @default(cuid())
-  supplierId  String
-  supplier    Supplier            @relation(fields: [supplierId], references: [id])
-  type        SupplierTxType
-  amount      Decimal             @db.Decimal(15, 2)
-  referenceId String?
-  notes       String?
-  createdAt   DateTime            @default(now())
-  createdBy   String?
+  id           String              @id @default(cuid())
+  supplierId   String
+  supplier     Supplier            @relation(fields: [supplierId], references: [id])
+  type         SupplierTxType
+  amount       Decimal             @db.Decimal(15, 2)
+  currency     String              @default("BDT")
+  exchangeRate Decimal             @default(1) @db.Decimal(15, 6)
+  bdtAmount    Decimal?            @db.Decimal(15, 2)
+  referenceId  String?
+  notes        String?
+  createdAt    DateTime            @default(now())
+  createdBy    String?
 
   @@index([supplierId, createdAt])
   @@map("supplier_transactions")
@@ -541,6 +575,7 @@ model Customer {
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id])
   name           String
+  company        String?
   phone          String?
   email          String?
   address        String?
@@ -549,10 +584,12 @@ model Customer {
   openingBalance Decimal      @default(0) @db.Decimal(15, 2)
   notes          String?
   isActive       Boolean      @default(true)
+  isArchived     Boolean      @default(false)
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
   sales                Sales[]
+  memos                Memo[]
   customerTransactions CustomerTransaction[]
   payments             Payment[]
 
@@ -599,22 +636,29 @@ model PurchaseOrder {
   orderDate      DateTime      @default(now())
   expectedDate   DateTime?
   status         PurchaseStatus @default(DRAFT)
-  subtotal       Decimal       @db.Decimal(15, 2)
-  discountAmount Decimal       @default(0) @db.Decimal(15, 2)
-  taxAmount      Decimal       @default(0) @db.Decimal(15, 2)
-  shippingCost   Decimal       @default(0) @db.Decimal(15, 2)
-  grandTotal     Decimal       @db.Decimal(15, 2)
-  paidAmount     Decimal       @default(0) @db.Decimal(15, 2)
-  dueAmount      Decimal       @db.Decimal(15, 2)
+  currency       String         @default("BDT")
+  exchangeRate   Decimal        @default(1) @db.Decimal(15, 6)
+  subtotal       Decimal        @db.Decimal(15, 2)
+  bdtSubtotal    Decimal?       @db.Decimal(15, 2)
+  discountAmount Decimal        @default(0) @db.Decimal(15, 2)
+  taxAmount      Decimal        @default(0) @db.Decimal(15, 2)
+  shippingCost   Decimal        @default(0) @db.Decimal(15, 2)
+  grandTotal     Decimal        @db.Decimal(15, 2)
+  bdtGrandTotal  Decimal?       @db.Decimal(15, 2)
+  paidAmount     Decimal        @default(0) @db.Decimal(15, 2)
+  dueAmount      Decimal        @db.Decimal(15, 2)
+  idempotencyKey String?        @unique
   notes          String?
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
   createdBy      String?
 
-  items    PurchaseItem[]
-  receipts PurchaseReceipt[]
-  payments Payment[]
-  returns  PurchaseReturn[]
+  items            PurchaseItem[]
+  shipments        Shipment[]
+  receipts         PurchaseReceipt[]
+  inventoryBatches InventoryBatch[]
+  payments         Payment[]
+  returns          PurchaseReturn[]
 
   @@unique([storeId, orderNumber])
   @@map("purchase_orders")
@@ -638,39 +682,70 @@ model PurchaseItem {
   productId       String
   product         Product       @relation(fields: [productId], references: [id])
   quantity        Decimal       @db.Decimal(15, 4)
+  shippedQty      Decimal       @default(0) @db.Decimal(15, 4)
   receivedQty     Decimal       @default(0) @db.Decimal(15, 4)
   unitCost        Decimal       @db.Decimal(15, 4)
+  bdtUnitCost     Decimal?      @db.Decimal(15, 4)
+  weight          Decimal?      @db.Decimal(12, 4)
   discountAmount  Decimal       @default(0) @db.Decimal(15, 4)
   taxAmount       Decimal       @default(0) @db.Decimal(15, 4)
   lineTotal       Decimal       @db.Decimal(15, 2)
+  bdtLineTotal    Decimal?      @db.Decimal(15, 2)
   productName     String
   productSku      String
+  unitName        String?
+
+  shipmentItems ShipmentItem[]
+  receiptItems  PurchaseReceiptItem[]
 
   @@map("purchase_items")
 }
 
 model PurchaseReceipt {
-  id              String        @id @default(cuid())
-  purchaseOrderId String
-  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
-  receiptNumber   String
-  receivedDate    DateTime      @default(now())
-  notes           String?
-  createdAt       DateTime      @default(now())
-  createdBy       String?
+  id                String            @id @default(cuid())
+  purchaseOrderId   String
+  purchaseOrder     PurchaseOrder     @relation(fields: [purchaseOrderId], references: [id])
+  shipmentId        String?
+  shipment          Shipment?         @relation(fields: [shipmentId], references: [id])
+  storageLocationId String?
+  receiptNumber     String
+  receivedDate      DateTime          @default(now())
+  status            GrnStatus         @default(CONFIRMED)
+  approvedBy        String?
+  approvedAt        DateTime?
+  rejectedBy        String?
+  rejectedReason    String?
+  idempotencyKey    String?           @unique
+  notes             String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @default(now()) @updatedAt
+  createdBy         String?
 
-  items PurchaseReceiptItem[]
+  items   PurchaseReceiptItem[]
+  batches InventoryBatch[]
 
   @@map("purchase_receipts")
+}
+
+enum GrnStatus {
+  DRAFT
+  PENDING_APPROVAL
+  CONFIRMED
+  REJECTED
+  CANCELLED
 }
 
 model PurchaseReceiptItem {
   id              String          @id @default(cuid())
   receiptId       String
-  receipt         PurchaseReceipt @relation(fields: [receiptId], references: [id])
+  receipt         PurchaseReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  purchaseItemId  String?
+  purchaseItem    PurchaseItem?   @relation(fields: [purchaseItemId], references: [id])
   productId       String
   quantity        Decimal         @db.Decimal(15, 4)
   unitCost        Decimal         @db.Decimal(15, 4)
+  bdtUnitCost     Decimal?        @db.Decimal(15, 4)
+  landedUnitCost  Decimal?        @db.Decimal(15, 4)
   productName     String
   productSku      String
 
@@ -729,14 +804,21 @@ model Sales {
   grandTotal     Decimal     @db.Decimal(15, 2)
   paidAmount     Decimal     @default(0) @db.Decimal(15, 2)
   dueAmount      Decimal     @db.Decimal(15, 2)
+  cogsTotal      Decimal     @default(0) @db.Decimal(15, 2)
+  memoId         String?     @unique
+  idempotencyKey String?     @unique
+  voidReason     String?
+  voidedBy       String?
+  voidedAt       DateTime?
   notes          String?
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
   createdBy      String?
 
-  items    SaleItem[]
-  payments Payment[]
-  returns  SaleReturn[]
+  items              SaleItem[]
+  payments           Payment[]
+  paymentAllocations PaymentAllocation[]
+  returns            SaleReturn[]
 
   @@unique([storeId, invoiceNumber])
   @@index([storeId, saleDate])
@@ -770,10 +852,13 @@ model SaleItem {
   taxAmount      Decimal  @default(0) @db.Decimal(15, 4)
   lineTotal      Decimal  @db.Decimal(15, 2)
   unitCost       Decimal  @default(0) @db.Decimal(15, 4)
+  cogsTotal      Decimal  @default(0) @db.Decimal(15, 2)
+  unitName       String?
   productName    String
   productSku     String
 
-  returnItems SaleReturnItem[]
+  returnItems      SaleReturnItem[]
+  batchAllocations SaleBatchAllocation[]
 
   @@map("sale_items")
 }
@@ -838,18 +923,31 @@ model Payment {
   purchaseOrder   PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id])
   cashAccountId   String?
   cashAccount     CashAccount?  @relation(fields: [cashAccountId], references: [id])
+  accountHeadId   String?
+  accountHead     AccountHead?  @relation(fields: [accountHeadId], references: [id])
+  loanId          String?
+  loan            Loan?         @relation(fields: [loanId], references: [id])
   type            PaymentType
   method          PaymentMethod
+  currency        String        @default("BDT")
+  exchangeRate    Decimal       @default(1) @db.Decimal(15, 6)
   amount          Decimal       @db.Decimal(15, 2)
+  bdtAmount       Decimal?      @db.Decimal(15, 2)
   reference       String?
   paymentDate     DateTime      @default(now())
   status          PaymentStatus @default(COMPLETED)
+  reversedPaymentId String?
+  reversalReason  String?
+  idempotencyKey  String?       @unique
   notes           String?
   createdAt       DateTime      @default(now())
   createdBy       String?
 
+  allocations     PaymentAllocation[]
+
   @@index([saleId])
   @@index([purchaseOrderId])
+  @@index([organizationId, paymentDate])
   @@map("payments")
 }
 
@@ -860,6 +958,12 @@ enum PaymentType {
   REFUND
   OPENING_BALANCE
   ADJUSTMENT
+  TRANSFER
+  CAPITAL
+  SALARY
+  LOAN_IN
+  LOAN_REPAYMENT
+  REVERSAL
 }
 
 enum PaymentMethod {
@@ -928,21 +1032,29 @@ model ExpenseCategory {
 }
 
 model CashAccount {
-  id             String   @id @default(cuid())
+  id             String       @id @default(cuid())
   storeId        String
-  store          Store    @relation(fields: [storeId], references: [id])
+  store          Store        @relation(fields: [storeId], references: [id])
+  accountHeadId  String?
+  accountHead    AccountHead? @relation(fields: [accountHeadId], references: [id])
   name           String
-  type           String   @default("CASH")
-  openingBalance Decimal  @default(0) @db.Decimal(15, 2)
-  currentBalance Decimal  @default(0) @db.Decimal(15, 2)
-  isDefault      Boolean  @default(false)
-  isActive       Boolean  @default(true)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  type           String       @default("CASH")
+  currency       String       @default("BDT")
+  openingBalance Decimal      @default(0) @db.Decimal(15, 2)
+  currentBalance Decimal      @default(0) @db.Decimal(15, 2)
+  isDefault      Boolean      @default(false)
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
-  payments   Payment[]
-  expenses   Expense[]
-  cashTxns   CashTransaction[]
+  payments      Payment[]
+  expenses      Expense[]
+  cashTxns      CashTransaction[]
+  transfersFrom FundTransfer[] @relation("TransferFromAccount")
+  transfersTo   FundTransfer[] @relation("TransferToAccount")
+  capitalTxns   CapitalTransaction[]
+  salaryRecords SalaryRecord[]
+  salaryAdvances SalaryAdvance[]
 
   @@map("cash_accounts")
 }
@@ -1189,10 +1301,12 @@ model StorageLocation {
 
   purchaseOrders     PurchaseOrder[]
   inventoryBalances  StorageInventoryBalance[]
+  inventoryBatches   InventoryBatch[]
   stockMovements     StorageStockMovement[]
   transfersFrom      StockTransfer[]  @relation("SourceStorageLocation")
   transfersTo        StockTransfer[]  @relation("DestinationStorageLocation")
   products           Product[]
+  reconciliations    StockReconciliation[]
 
   @@unique([organizationId, code])
   @@index([organizationId, status])
@@ -1222,6 +1336,8 @@ model StorageStockMovement {
   storageLocation   StorageLocation @relation(fields: [storageLocationId], references: [id], onDelete: Cascade)
   productId         String
   product           Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  batchId           String?
+  batch             InventoryBatch? @relation(fields: [batchId], references: [id])
   type              StockMovementType
   quantity          Decimal         @db.Decimal(15, 4)
   unitCost          Decimal         @default(0) @db.Decimal(15, 4)
@@ -1280,4 +1396,617 @@ model StockTransferItem {
   @@index([stockTransferId])
   @@index([productId])
   @@map("stock_transfer_items")
+}
+
+// ==========================================
+// DUAL CURRENCY & EXCHANGE RATES (MODULE 8)
+// ==========================================
+
+model ExchangeRate {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  fromCurrency   String       @default("RMB")
+  toCurrency     String       @default("BDT")
+  rate           Decimal      @db.Decimal(15, 6)
+  effectiveDate  DateTime     @default(now())
+  isDefault      Boolean      @default(false)
+  notes          String?
+  createdBy      String?
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, fromCurrency, toCurrency, effectiveDate])
+  @@map("exchange_rates")
+}
+
+// ==========================================
+// PRODUCT PRICE HISTORY (MODULE 3)
+// ==========================================
+
+model ProductPriceHistory {
+  id            String   @id @default(cuid())
+  productId     String
+  product       Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  purchaseCost  Decimal  @db.Decimal(15, 4)
+  sellingPrice  Decimal  @db.Decimal(15, 4)
+  currency      String   @default("BDT")
+  reason        String?
+  changedBy     String?
+  createdAt     DateTime @default(now())
+
+  @@index([productId, createdAt])
+  @@map("product_price_history")
+}
+
+// ==========================================
+// IMPORT SHIPMENTS & COSTING (MODULES 4 & 5)
+// ==========================================
+
+enum FreightMode {
+  SEA
+  AIR
+  LAND
+  LOCAL
+}
+
+enum ShipmentStatus {
+  PENDING
+  SHIPPED_BY_SUPPLIER
+  IN_TRANSIT
+  ARRIVED_AT_PORT
+  CUSTOMS_CLEARED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+enum CostAllocationBasis {
+  VALUE
+  QUANTITY
+  WEIGHT
+}
+
+model Shipment {
+  id                  String              @id @default(cuid())
+  organizationId      String
+  organization        Organization        @relation(fields: [organizationId], references: [id])
+  purchaseOrderId     String
+  purchaseOrder       PurchaseOrder       @relation(fields: [purchaseOrderId], references: [id])
+  supplierId          String
+  supplier            Supplier            @relation(fields: [supplierId], references: [id])
+  shipmentNumber      String
+  challanRef          String?
+  freightMode         FreightMode         @default(SEA)
+  status              ShipmentStatus      @default(PENDING)
+  shippedDate         DateTime?
+  expectedArrivalDate DateTime?
+  arrivedDate         DateTime?
+  allocationBasis     CostAllocationBasis @default(VALUE)
+  currency            String              @default("RMB")
+  exchangeRate        Decimal             @default(1) @db.Decimal(15, 6)
+  remarks             String?
+  createdBy           String?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  items           ShipmentItem[]
+  costs           ShipmentCost[]
+  costAllocations ShipmentCostAllocation[]
+  receipts        PurchaseReceipt[]
+  batches         InventoryBatch[]
+
+  @@unique([organizationId, shipmentNumber])
+  @@index([organizationId, status])
+  @@index([purchaseOrderId])
+  @@map("shipments")
+}
+
+model ShipmentItem {
+  id             String       @id @default(cuid())
+  shipmentId     String
+  shipment       Shipment     @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  purchaseItemId String
+  purchaseItem   PurchaseItem @relation(fields: [purchaseItemId], references: [id])
+  productId      String
+  product        Product      @relation(fields: [productId], references: [id])
+  shippedQty     Decimal      @db.Decimal(15, 4)
+  receivedQty    Decimal      @default(0) @db.Decimal(15, 4)
+  unitCost       Decimal      @db.Decimal(15, 4)
+  bdtUnitCost    Decimal      @db.Decimal(15, 4)
+  weight         Decimal?     @db.Decimal(12, 4)
+
+  @@index([shipmentId])
+  @@index([productId])
+  @@map("shipment_items")
+}
+
+enum ShipmentCostType {
+  SEA_FREIGHT
+  AIR_FREIGHT
+  CUSTOMS_DUTY
+  CLEARANCE_FEE
+  PORT_HANDLING
+  TRANSPORT
+  OTHER
+}
+
+model ShipmentCost {
+  id           String           @id @default(cuid())
+  shipmentId   String
+  shipment     Shipment         @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  costType     ShipmentCostType
+  description  String?
+  currency     String           @default("BDT")
+  exchangeRate Decimal          @default(1) @db.Decimal(15, 6)
+  amount       Decimal          @db.Decimal(15, 2)
+  bdtAmount    Decimal          @db.Decimal(15, 2)
+  createdBy    String?
+  createdAt    DateTime         @default(now())
+
+  @@index([shipmentId])
+  @@map("shipment_costs")
+}
+
+model ShipmentCostAllocation {
+  id                    String              @id @default(cuid())
+  shipmentId            String
+  shipment              Shipment            @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  productId             String
+  allocationBasis       CostAllocationBasis
+  basisShare            Decimal             @db.Decimal(15, 6)
+  allocatedFreightBdt   Decimal             @default(0) @db.Decimal(15, 4)
+  allocatedCustomsBdt   Decimal             @default(0) @db.Decimal(15, 4)
+  allocatedOtherBdt     Decimal             @default(0) @db.Decimal(15, 4)
+  totalAllocatedBdt     Decimal             @default(0) @db.Decimal(15, 4)
+  allocatedQty          Decimal             @db.Decimal(15, 4)
+  bdtPurchaseUnitCost   Decimal             @db.Decimal(15, 4)
+  landedUnitCost        Decimal             @db.Decimal(15, 4)
+  createdAt             DateTime            @default(now())
+
+  @@unique([shipmentId, productId])
+  @@map("shipment_cost_allocations")
+}
+
+// ==========================================
+// BATCH / LOT INVENTORY & COGS (MODULE 7)
+// ==========================================
+
+model InventoryBatch {
+  id                 String           @id @default(cuid())
+  organizationId     String
+  organization       Organization     @relation(fields: [organizationId], references: [id])
+  storeId            String
+  storageLocationId  String?
+  storageLocation    StorageLocation? @relation(fields: [storageLocationId], references: [id])
+  productId          String
+  product            Product          @relation(fields: [productId], references: [id])
+  supplierId         String?
+  supplier           Supplier?        @relation(fields: [supplierId], references: [id])
+  purchaseOrderId    String?
+  purchaseOrder      PurchaseOrder?   @relation(fields: [purchaseOrderId], references: [id])
+  shipmentId         String?
+  shipment           Shipment?        @relation(fields: [shipmentId], references: [id])
+  receiptId          String?
+  receipt            PurchaseReceipt? @relation(fields: [receiptId], references: [id])
+  batchNumber        String
+  currency           String           @default("BDT")
+  purchaseUnitCost   Decimal          @db.Decimal(15, 4)
+  exchangeRate       Decimal          @default(1) @db.Decimal(15, 6)
+  bdtPurchaseCost    Decimal          @db.Decimal(15, 4)
+  allocatedFreight   Decimal          @default(0) @db.Decimal(15, 4)
+  allocatedCustoms   Decimal          @default(0) @db.Decimal(15, 4)
+  allocatedOther     Decimal          @default(0) @db.Decimal(15, 4)
+  landedUnitCost     Decimal          @db.Decimal(15, 4)
+  qtyReceived        Decimal          @db.Decimal(15, 4)
+  qtySold            Decimal          @default(0) @db.Decimal(15, 4)
+  qtyAdjusted        Decimal          @default(0) @db.Decimal(15, 4)
+  qtyRemaining       Decimal          @db.Decimal(15, 4)
+  receivedDate       DateTime         @default(now())
+  notes              String?
+  createdBy          String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  saleAllocations  SaleBatchAllocation[]
+  stockMovements   StockMovement[]
+  storageMovements StorageStockMovement[]
+
+  @@unique([organizationId, batchNumber])
+  @@index([organizationId, productId, receivedDate])
+  @@index([storeId, productId, qtyRemaining])
+  @@map("inventory_batches")
+}
+
+model SaleBatchAllocation {
+  id             String         @id @default(cuid())
+  saleItemId     String
+  saleItem       SaleItem       @relation(fields: [saleItemId], references: [id], onDelete: Cascade)
+  batchId        String
+  batch          InventoryBatch @relation(fields: [batchId], references: [id])
+  quantity       Decimal        @db.Decimal(15, 4)
+  landedUnitCost Decimal        @db.Decimal(15, 4)
+  totalCost      Decimal        @db.Decimal(15, 2)
+  createdAt      DateTime       @default(now())
+
+  @@index([saleItemId])
+  @@index([batchId])
+  @@map("sale_batch_allocations")
+}
+
+// ==========================================
+// ACCOUNTS, TRANSFERS, LOANS & CAPITAL
+// (MODULES 10, 11, 15)
+// ==========================================
+
+enum AccountHeadType {
+  INCOME
+  EXPENSE
+  ASSET
+  LIABILITY
+  EQUITY
+}
+
+model AccountHead {
+  id             String          @id @default(cuid())
+  organizationId String
+  organization   Organization    @relation(fields: [organizationId], references: [id])
+  code           String?
+  name           String
+  type           AccountHeadType
+  description    String?
+  isSystem       Boolean         @default(false)
+  isActive       Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  cashAccounts CashAccount[]
+  payments     Payment[]
+
+  @@unique([organizationId, name])
+  @@map("account_heads")
+}
+
+model PaymentAllocation {
+  id              String   @id @default(cuid())
+  paymentId       String
+  payment         Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  saleId          String?
+  sale            Sales?   @relation(fields: [saleId], references: [id])
+  purchaseOrderId String?
+  amount          Decimal  @db.Decimal(15, 2)
+  createdAt       DateTime @default(now())
+
+  @@index([paymentId])
+  @@index([saleId])
+  @@map("payment_allocations")
+}
+
+model FundTransfer {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  reference      String
+  fromAccountId  String
+  fromAccount    CashAccount  @relation("TransferFromAccount", fields: [fromAccountId], references: [id])
+  toAccountId    String
+  toAccount      CashAccount  @relation("TransferToAccount", fields: [toAccountId], references: [id])
+  amount         Decimal      @db.Decimal(15, 2)
+  currency       String       @default("BDT")
+  exchangeRate   Decimal      @default(1) @db.Decimal(15, 6)
+  transferDate   DateTime     @default(now())
+  notes          String?
+  status         String       @default("COMPLETED")
+  idempotencyKey String?      @unique
+  createdBy      String?
+  createdAt      DateTime     @default(now())
+
+  @@unique([organizationId, reference])
+  @@index([organizationId, transferDate])
+  @@map("fund_transfers")
+}
+
+enum LoanDirection {
+  TAKEN
+  GIVEN
+}
+
+model Loan {
+  id             String        @id @default(cuid())
+  organizationId String
+  organization   Organization  @relation(fields: [organizationId], references: [id])
+  reference      String
+  partyName      String
+  partyPhone     String?
+  direction      LoanDirection @default(TAKEN)
+  principal      Decimal       @db.Decimal(15, 2)
+  paidAmount     Decimal       @default(0) @db.Decimal(15, 2)
+  balance        Decimal       @db.Decimal(15, 2)
+  currency       String        @default("BDT")
+  loanDate       DateTime      @default(now())
+  dueDate        DateTime?
+  status         String        @default("ACTIVE")
+  notes          String?
+  createdBy      String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  transactions LoanTransaction[]
+  payments     Payment[]
+
+  @@unique([organizationId, reference])
+  @@map("loans")
+}
+
+model LoanTransaction {
+  id            String   @id @default(cuid())
+  loanId        String
+  loan          Loan     @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  type          String   // DISBURSEMENT, REPAYMENT, INTEREST
+  amount        Decimal  @db.Decimal(15, 2)
+  cashAccountId String?
+  txDate        DateTime @default(now())
+  notes         String?
+  createdBy     String?
+  createdAt     DateTime @default(now())
+
+  @@index([loanId])
+  @@map("loan_transactions")
+}
+
+enum CapitalTxType {
+  OPENING_CAPITAL
+  CAPITAL_ADDITION
+  OWNER_WITHDRAWAL
+}
+
+model CapitalTransaction {
+  id             String        @id @default(cuid())
+  organizationId String
+  organization   Organization  @relation(fields: [organizationId], references: [id])
+  reference      String
+  type           CapitalTxType
+  partnerName    String
+  amount         Decimal       @db.Decimal(15, 2)
+  cashAccountId  String?
+  cashAccount    CashAccount?  @relation(fields: [cashAccountId], references: [id])
+  txDate         DateTime      @default(now())
+  notes          String?
+  createdBy      String?
+  createdAt      DateTime      @default(now())
+
+  @@unique([organizationId, reference])
+  @@index([organizationId, txDate])
+  @@map("capital_transactions")
+}
+
+// ==========================================
+// DAILY STOCK RECONCILIATION (MODULE 12)
+// ==========================================
+
+enum ReconciliationStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+model StockReconciliation {
+  id                String               @id @default(cuid())
+  organizationId    String
+  organization      Organization         @relation(fields: [organizationId], references: [id])
+  storeId           String
+  storageLocationId String?
+  storageLocation   StorageLocation?     @relation(fields: [storageLocationId], references: [id])
+  reference         String
+  reconcileDate     DateTime
+  status            ReconciliationStatus @default(DRAFT)
+  notes             String?
+  approvedBy        String?
+  approvedAt        DateTime?
+  rejectedBy        String?
+  rejectedReason    String?
+  createdBy         String?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  items StockReconciliationItem[]
+
+  @@unique([organizationId, reference])
+  @@index([organizationId, reconcileDate])
+  @@map("stock_reconciliations")
+}
+
+model StockReconciliationItem {
+  id                 String              @id @default(cuid())
+  reconciliationId   String
+  reconciliation     StockReconciliation @relation(fields: [reconciliationId], references: [id], onDelete: Cascade)
+  productId          String
+  product            Product             @relation(fields: [productId], references: [id])
+  openingQty         Decimal             @db.Decimal(15, 4)
+  receivedQty        Decimal             @default(0) @db.Decimal(15, 4)
+  soldQty            Decimal             @default(0) @db.Decimal(15, 4)
+  returnedQty        Decimal             @default(0) @db.Decimal(15, 4)
+  adjustedQty        Decimal             @default(0) @db.Decimal(15, 4)
+  expectedClosingQty Decimal             @db.Decimal(15, 4)
+  physicalQty        Decimal             @db.Decimal(15, 4)
+  varianceQty        Decimal             @db.Decimal(15, 4)
+  reason             String?
+
+  @@index([reconciliationId])
+  @@map("stock_reconciliation_items")
+}
+
+// ==========================================
+// MEMO ENTRY (MODULE 16)
+// ==========================================
+
+enum MemoStatus {
+  DRAFT
+  CONFIRMED
+  CANCELLED
+  CONVERTED
+}
+
+model Memo {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  storeId        String
+  customerId     String?
+  customer       Customer?    @relation(fields: [customerId], references: [id])
+  memoNumber     String
+  memoDate       DateTime     @default(now())
+  status         MemoStatus   @default(DRAFT)
+  subtotal       Decimal      @db.Decimal(15, 2)
+  discountAmount Decimal      @default(0) @db.Decimal(15, 2)
+  grandTotal     Decimal      @db.Decimal(15, 2)
+  convertedSaleId String?
+  notes          String?
+  createdBy      String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  items MemoItem[]
+
+  @@unique([organizationId, memoNumber])
+  @@index([organizationId, status])
+  @@map("memos")
+}
+
+model MemoItem {
+  id             String  @id @default(cuid())
+  memoId         String
+  memo           Memo    @relation(fields: [memoId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product @relation(fields: [productId], references: [id])
+  quantity       Decimal @db.Decimal(15, 4)
+  unitPrice      Decimal @db.Decimal(15, 4)
+  discountAmount Decimal @default(0) @db.Decimal(15, 4)
+  lineTotal      Decimal @db.Decimal(15, 2)
+  productName    String
+  productSku     String
+
+  @@index([memoId])
+  @@map("memo_items")
+}
+
+// ==========================================
+// EMPLOYEES & SALARY (MODULE 17)
+// ==========================================
+
+model Employee {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  employeeCode   String
+  name           String
+  phone          String?
+  email          String?
+  designation    String?
+  department     String?
+  baseSalary     Decimal      @default(0) @db.Decimal(15, 2)
+  joiningDate    DateTime     @default(now())
+  address        String?
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  salaryRecords  SalaryRecord[]
+  salaryAdvances SalaryAdvance[]
+
+  @@unique([organizationId, employeeCode])
+  @@map("employees")
+}
+
+enum SalaryStatus {
+  GENERATED
+  PAID
+  CANCELLED
+}
+
+model SalaryRecord {
+  id            String       @id @default(cuid())
+  employeeId    String
+  employee      Employee     @relation(fields: [employeeId], references: [id])
+  salaryMonth   String       // YYYY-MM
+  grossSalary   Decimal      @db.Decimal(15, 2)
+  advanceDeduct Decimal      @default(0) @db.Decimal(15, 2)
+  otherDeduct   Decimal      @default(0) @db.Decimal(15, 2)
+  bonus         Decimal      @default(0) @db.Decimal(15, 2)
+  netPayable    Decimal      @db.Decimal(15, 2)
+  status        SalaryStatus @default(GENERATED)
+  paidDate      DateTime?
+  cashAccountId String?
+  cashAccount   CashAccount? @relation(fields: [cashAccountId], references: [id])
+  paymentMethod PaymentMethod?
+  notes         String?
+  createdBy     String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@unique([employeeId, salaryMonth])
+  @@map("salary_records")
+}
+
+model SalaryAdvance {
+  id            String        @id @default(cuid())
+  employeeId    String
+  employee      Employee      @relation(fields: [employeeId], references: [id])
+  amount        Decimal       @db.Decimal(15, 2)
+  advanceDate   DateTime      @default(now())
+  cashAccountId String?
+  cashAccount   CashAccount?  @relation(fields: [cashAccountId], references: [id])
+  paymentMethod PaymentMethod @default(CASH)
+  isSettled     Boolean       @default(false)
+  notes         String?
+  createdBy     String?
+  createdAt     DateTime      @default(now())
+
+  @@index([employeeId])
+  @@map("salary_advances")
+}
+
+// ==========================================
+// APPROVALS & GOVERNANCE (MODULE 19)
+// ==========================================
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model ApprovalRequest {
+  id             String         @id @default(cuid())
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id])
+  entityType     String         // GRN, STOCK_ADJUSTMENT, RECONCILIATION, PAYMENT, EXPENSE
+  entityId       String
+  reference      String?
+  summary        String
+  status         ApprovalStatus @default(PENDING)
+  requestedBy    String?
+  requestedAt    DateTime       @default(now())
+  reviewedBy     String?
+  reviewedAt     DateTime?
+  reviewNote     String?
+
+  events ApprovalEvent[]
+
+  @@index([organizationId, status])
+  @@index([entityType, entityId])
+  @@map("approval_requests")
+}
+
+model ApprovalEvent {
+  id        String          @id @default(cuid())
+  requestId String
+  request   ApprovalRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  action    String          // SUBMITTED, APPROVED, REJECTED
+  actorId   String?
+  note      String?
+  createdAt DateTime        @default(now())
+
+  @@index([requestId])
+  @@map("approval_events")
 }

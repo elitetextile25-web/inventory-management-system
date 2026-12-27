@@ -5,11 +5,39 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import {
-  LayoutDashboard, Package, ShoppingCart, Receipt, Users, Truck,
-  RotateCcw, Wallet, TrendingUp, Settings, FileText, BarChart2,
-  ChevronLeft, ChevronRight, Store, LogOut, Bell, HelpCircle,
-  ClipboardList, DollarSign, Activity, Layers, Sliders, MapPin,
-  FolderTree, Warehouse, ArrowLeftRight, Building2,
+  LayoutDashboard,
+  Package,
+  ShoppingCart,
+  Receipt,
+  Users,
+  Truck,
+  RotateCcw,
+  Wallet,
+  TrendingUp,
+  Settings,
+  FileText,
+  BarChart2,
+  ChevronLeft,
+  ChevronRight,
+  Store,
+  LogOut,
+  ClipboardList,
+  DollarSign,
+  Activity,
+  Layers,
+  MapPin,
+  Warehouse,
+  ArrowLeftRight,
+  Building2,
+  Ship,
+  Calculator,
+  PackageCheck,
+  Landmark,
+  ClipboardCheck,
+  PiggyBank,
+  UserCheck,
+  CheckSquare,
+  FileSpreadsheet,
 } from "lucide-react";
 import { Scissors } from "@/components/ui/fabric-icons";
 import { signOut } from "next-auth/react";
@@ -19,66 +47,69 @@ const NAV_ITEMS = [
     group: "Overview",
     items: [
       { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-      {
-        label: "Company Setup", href: "/configuration", icon: Building2,
-        subItems: [
-          { label: "Shop Locations", href: "/locations", icon: MapPin },
-        ],
-      },
-      { label: "Categories", href: "/categories-locations", icon: FolderTree },
+      { label: "Clients & Customers", href: "/customers", icon: Users },
+      { label: "Suppliers & China Ledger", href: "/suppliers", icon: Truck },
+      { label: "Products & Pricing", href: "/products", icon: Package },
     ],
   },
   {
-    group: "Store Management",
+    group: "Imports & Purchasing",
     items: [
+      { label: "Purchase Orders", href: "/purchases", icon: ShoppingCart },
+      { label: "Import Orders & Shipments", href: "/shipments", icon: Ship },
+      { label: "Shipment Costing", href: "/shipment-costing", icon: Calculator },
+      { label: "Goods Receiving (GRN)", href: "/goods-receipts", icon: PackageCheck },
+    ],
+  },
+  {
+    group: "Stock & Warehouses",
+    items: [
+      { label: "Stock Management", href: "/inventory", icon: Layers },
+      { label: "Batch / Lot Stock", href: "/batches", icon: ClipboardList },
+      { label: "Daily Stock Reconciliation", href: "/reconciliations", icon: ClipboardCheck },
       { label: "Storage Locations", href: "/store-management/storage-locations", icon: Warehouse },
       { label: "Stock Transfers", href: "/store-management/transfers", icon: ArrowLeftRight },
     ],
   },
   {
-    group: "Fabric & Stock",
+    group: "Sales & Memos",
     items: [
-      { label: "Fabrics Catalog", href: "/products", icon: Scissors },
-      { label: "Fabric Stock & Rolls", href: "/inventory", icon: Layers },
-      { label: "Stock Adjustments", href: "/inventory/adjustments", icon: ClipboardList },
-    ],
-  },
-  {
-    group: "Transactions",
-    items: [
-      { label: "Mill Purchases", href: "/purchases", icon: ShoppingCart },
-      { label: "Fabric Sales", href: "/sales", icon: Receipt },
-      { label: "Cutting POS", href: "/pos", icon: Store },
+      { label: "Sales & Customer Bills", href: "/sales", icon: Receipt },
+      { label: "Memo Entry", href: "/memos", icon: FileText },
+      { label: "Counter POS", href: "/pos", icon: Store },
       { label: "Returns", href: "/returns", icon: RotateCcw },
     ],
   },
   {
-    group: "Finance",
+    group: "Accounts & Finance",
     items: [
-      { label: "Expenses", href: "/expenses", icon: Wallet },
-      { label: "Payments", href: "/payments", icon: DollarSign },
-      { label: "Cash Register", href: "/payments/cash", icon: FileText },
+      { label: "Accounts & Transactions", href: "/accounts", icon: Landmark },
+      { label: "Supplier & Customer Dues", href: "/dues", icon: DollarSign },
+      { label: "Office Expenses", href: "/expenses", icon: Wallet },
+      { label: "Capital & Business Funds", href: "/capital", icon: PiggyBank },
+      { label: "Employees & Salary", href: "/employees", icon: UserCheck },
     ],
   },
   {
-    group: "Parties",
+    group: "Reports & Governance",
     items: [
-      { label: "Boutiques & Tailors", href: "/customers", icon: Users },
-      { label: "Textile Mills & Suppliers", href: "/suppliers", icon: Truck },
-    ],
-  },
-  {
-    group: "Analytics",
-    items: [
-      { label: "Reports", href: "/reports", icon: BarChart2 },
+      { label: "Ledgers & Reports", href: "/reports/ledgers", icon: FileSpreadsheet },
+      { label: "All Standard Reports", href: "/reports", icon: BarChart2 },
       { label: "Profit & Loss", href: "/reports/profit-loss", icon: TrendingUp },
+      { label: "Users, Roles & Approvals", href: "/approvals", icon: CheckSquare },
       { label: "Audit Log", href: "/audit", icon: Activity },
     ],
   },
   {
-    group: "System",
+    group: "Configuration",
     items: [
-      { label: "Settings", href: "/settings", icon: Settings },
+      {
+        label: "Company Setup",
+        href: "/configuration",
+        icon: Building2,
+        subItems: [{ label: "Shop Locations", href: "/locations", icon: MapPin }],
+      },
+      { label: "Settings & RMB Rate", href: "/settings", icon: Settings },
     ],
   },
 ];
@@ -106,9 +137,8 @@ export function Sidebar({ collapsed, onToggle, organizationName }: SidebarProps)
       } catch {}
     }
 
-    // Background fetch from API to ensure fresh state
     fetch("/api/settings/organization")
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.name) {
           setCompanyName(data.name);
@@ -119,7 +149,6 @@ export function Sidebar({ collapsed, onToggle, organizationName }: SidebarProps)
       })
       .catch(() => {});
 
-    // Live update listener when updated in Company Setup
     const handleUpdate = (e: any) => {
       const newName = e.detail?.name;
       if (newName) {
@@ -136,7 +165,8 @@ export function Sidebar({ collapsed, onToggle, organizationName }: SidebarProps)
 
   const isActive = (href: string) => {
     if (href === "/dashboard") return pathname === "/dashboard";
-    return pathname.startsWith(href);
+    if (href === "/reports") return pathname === "/reports";
+    return pathname === href || pathname.startsWith(href + "/");
   };
 
   return (
@@ -147,10 +177,12 @@ export function Sidebar({ collapsed, onToggle, organizationName }: SidebarProps)
       )}
     >
       {/* Logo */}
-      <div className={cn(
-        "flex items-center h-[60px] border-b border-border px-4 shrink-0",
-        collapsed ? "justify-center" : "justify-between"
-      )}>
+      <div
+        className={cn(
+          "flex items-center h-[60px] border-b border-border px-4 shrink-0",
+          collapsed ? "justify-center" : "justify-between"
+        )}
+      >
         {!collapsed && (
           <div className="flex items-center gap-2 overflow-hidden flex-1 mr-2">
             <div className="w-8 h-8 rounded-lg kpi-gradient-purple flex items-center justify-center shadow-sm shrink-0">
@@ -161,7 +193,7 @@ export function Sidebar({ collapsed, onToggle, organizationName }: SidebarProps)
                 {companyName}
               </p>
               <p className="text-[10px] text-muted-foreground leading-tight font-medium truncate">
-                Textile &amp; Fabric ERP
+                Business Ledger &amp; ERP
               </p>
             </div>
           </div>
@@ -208,9 +240,7 @@ export function Sidebar({ collapsed, onToggle, organizationName }: SidebarProps)
                     className={cn(
                       "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-all duration-150",
                       "hover:bg-muted",
-                      active
-                        ? "bg-primary/10 text-primary"
-                        : "text-foreground/70 hover:text-foreground",
+                      active ? "bg-primary/10 text-primary" : "text-foreground/70 hover:text-foreground",
                       collapsed && "justify-center px-2"
                     )}
                   >
@@ -218,7 +248,6 @@ export function Sidebar({ collapsed, onToggle, organizationName }: SidebarProps)
                     {!collapsed && <span className="truncate">{item.label}</span>}
                   </Link>
 
-                  {/* Sub-items (shown indented below parent) */}
                   {!collapsed && hasSubItems && (
                     <div className="ml-4 mt-0.5 border-l border-border pl-3 space-y-0.5">
                       {(item as any).subItems.map((sub: { label: string; href: string; icon: any }) => {
@@ -231,9 +260,7 @@ export function Sidebar({ collapsed, onToggle, organizationName }: SidebarProps)
                             className={cn(
                               "flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all duration-150",
                               "hover:bg-muted",
-                              subActive
-                                ? "bg-primary/10 text-primary"
-                                : "text-foreground/60 hover:text-foreground"
+                              subActive ? "bg-primary/10 text-primary" : "text-foreground/60 hover:text-foreground"
                             )}
                           >
                             <SubIcon className={cn("w-3.5 h-3.5 shrink-0", subActive && "text-primary")} />
@@ -264,7 +291,6 @@ export function Sidebar({ collapsed, onToggle, organizationName }: SidebarProps)
         </button>
       </div>
 
-      {/* Collapse toggle (when collapsed) */}
       {collapsed && (
         <button
           onClick={onToggle}

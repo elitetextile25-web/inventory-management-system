@@ -40,6 +40,8 @@ interface Supplier {
   name: string;
   company?: string | null;
   phone?: string | null;
+  currency?: string | null;
+  country?: string | null;
 }
 
 interface PurchaseSourceOption {
@@ -63,6 +65,7 @@ interface NewPurchaseClientProps {
   purchaseSources?: PurchaseSourceOption[];
   storageLocations?: StorageLocationOption[];
   defaultOrderNumber: string;
+  defaultRmbRate?: number;
   initialSourceId?: string;
   initialLocationId?: string;
 }
@@ -85,6 +88,7 @@ export function NewPurchaseClient({
   purchaseSources = [],
   storageLocations = [],
   defaultOrderNumber,
+  defaultRmbRate = 17,
   initialSourceId,
   initialLocationId,
 }: NewPurchaseClientProps) {
@@ -94,6 +98,12 @@ export function NewPurchaseClient({
   const [orderDate, setOrderDate] = React.useState(new Date().toISOString().split("T")[0]);
   const [expectedDate, setExpectedDate] = React.useState("");
   const [supplierId, setSupplierId] = React.useState(suppliers[0]?.id || "");
+  const [currency, setCurrency] = React.useState<"BDT" | "RMB">(
+    (suppliers[0]?.currency?.toUpperCase() === "RMB" ? "RMB" : "BDT")
+  );
+  const [exchangeRate, setExchangeRate] = React.useState<string>(
+    suppliers[0]?.currency?.toUpperCase() === "RMB" ? String(defaultRmbRate) : "1"
+  );
   const [purchaseSourceId, setPurchaseSourceId] = React.useState(
     initialSourceId || purchaseSources[0]?.id || ""
   );
@@ -205,7 +215,11 @@ export function NewPurchaseClient({
         orderNumber,
         orderDate,
         expectedDate: expectedDate || null,
-        status: markReceived ? "RECEIVED" : "ORDERED",
+        currency,
+        exchangeRate: currency === "RMB" ? Number(exchangeRate) || defaultRmbRate : 1,
+        status: "ORDERED",
+        receiveImmediately: markReceived,
+        idempotencyKey: `po-${orderNumber}-${Date.now()}`,
         subtotal,
         discountAmount: Number(overallDiscount) || 0,
         taxAmount: 0,
@@ -348,27 +362,77 @@ export function NewPurchaseClient({
               </label>
               <select
                 value={supplierId}
-                onChange={(e) => setSupplierId(e.target.value)}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setSupplierId(id);
+                  const sup = suppliers.find((s) => s.id === id);
+                  const cur = sup?.currency?.toUpperCase() === "RMB" ? "RMB" : "BDT";
+                  setCurrency(cur);
+                  setExchangeRate(cur === "RMB" ? String(defaultRmbRate) : "1");
+                }}
                 className="w-full h-9 rounded-lg border border-input bg-background px-3 text-xs focus:outline-none focus:ring-2 focus:ring-ring font-medium"
               >
                 {suppliers.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.name} {s.company ? `(${s.company})` : ""}
+                    {s.name} {s.currency ? `(${s.currency})` : ""} {s.company ? `· ${s.company}` : ""}
                   </option>
                 ))}
               </select>
             </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1 block">
-                Expected Delivery Date
-              </label>
-              <input
-                type="date"
-                value={expectedDate}
-                onChange={(e) => setExpectedDate(e.target.value)}
-                className="w-full h-9 rounded-lg border border-input bg-background px-3 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
-              />
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1 block">
+                  Currency
+                </label>
+                <select
+                  value={currency}
+                  onChange={(e) => {
+                    const c = e.target.value as "BDT" | "RMB";
+                    setCurrency(c);
+                    setExchangeRate(c === "RMB" ? String(defaultRmbRate) : "1");
+                  }}
+                  className="w-full h-9 rounded-lg border border-input bg-background px-3 text-xs font-semibold"
+                >
+                  <option value="BDT">BDT (৳)</option>
+                  <option value="RMB">RMB (¥)</option>
+                </select>
+              </div>
+              {currency === "RMB" ? (
+                <div>
+                  <label className="text-xs font-medium text-muted-foreground mb-1 block">
+                    RMB → BDT Rate
+                  </label>
+                  <input
+                    type="number"
+                    step="0.0001"
+                    min="0.01"
+                    value={exchangeRate}
+                    onChange={(e) => setExchangeRate(e.target.value)}
+                    className="w-full h-9 rounded-lg border border-input bg-background px-3 text-xs font-mono font-semibold"
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label className="text-xs font-medium text-muted-foreground mb-1 block">
+                    Expected Delivery Date
+                  </label>
+                  <input
+                    type="date"
+                    value={expectedDate}
+                    onChange={(e) => setExpectedDate(e.target.value)}
+                    className="w-full h-9 rounded-lg border border-input bg-background px-3 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+                  />
+                </div>
+              )}
             </div>
+            {currency === "RMB" && (
+              <div className="sm:col-span-2 text-xs text-purple-400 bg-purple-500/10 border border-purple-500/20 rounded-lg px-3 py-2 flex justify-between">
+                <span>Transaction Rate Snapshot: 1 RMB = {exchangeRate} BDT</span>
+                <span className="font-mono font-semibold">
+                  Booked BDT Total: ৳{(grandTotal * (Number(exchangeRate) || 0)).toLocaleString("en-BD", { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>
